@@ -16,7 +16,7 @@ small{opacity:.85}
 <div id="wrap">
 <video id="cam" playsinline muted></video>
 <canvas id="cv"></canvas>
-<div id="hud"><div id="status">Robot face ready hai</div><div id="ver">Version 2 · munh kholo, robot ka munh khulega</div></div>
+<div id="hud"><div id="status">Robot face ready hai</div><div id="ver">Version 3 · munh kholo, robot ka munh khulega</div></div>
 <div id="bar">
 <button id="start">CAMERA KHOLO</button>
 <div id="meter"><div id="fill"></div></div>
@@ -27,13 +27,31 @@ const $=id=>document.getElementById(id), video=$('cam'), cv=$('cv'), ctx=cv.getC
 let landmarker=null, running=false, smooth=null, lastT=-1;
 const lerp=(a,b,t)=>a+(b-a)*t;
 function say(s){$('status').textContent=s}
+const withTimeout=(p,ms,label)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error(label+' time par nahi aaya ('+Math.round(ms/1000)+'s)')),ms))]);
 async function loadAI(){
-  say('Robot dimagh load ho raha hai...');
-  const vision=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
-  const files=await vision.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
-  landmarker=await vision.FaceLandmarker.createFromOptions(files,{
-    baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',delegate:'GPU'},
-    runningMode:'VIDEO',numFaces:1,outputFaceBlendshapes:true});
+  const sources=[
+    'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14',
+    'https://unpkg.com/@mediapipe/tasks-vision@0.10.14',
+    'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3',
+    'https://unpkg.com/@mediapipe/tasks-vision@0.10.3'];
+  let lastErr;
+  for(let i=0;i<sources.length;i++){
+    try{
+      say('Robot dimagh load ho raha hai... ('+(i+1)+'/'+sources.length+')');
+      const vision=await withTimeout(import(sources[i]+'/vision_bundle.mjs'),15000,'AI file');
+      const files=await withTimeout(vision.FilesetResolver.forVisionTasks(sources[i]+'/wasm'),15000,'AI engine');
+      for(const delegate of ['GPU','CPU']){
+        try{
+          say('Robot dimagh tayyar ho raha hai ('+delegate+')...');
+          landmarker=await withTimeout(vision.FaceLandmarker.createFromOptions(files,{
+            baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',delegate},
+            runningMode:'VIDEO',numFaces:1,outputFaceBlendshapes:true}),20000,'Face model');
+          return;
+        }catch(e){lastErr=e}
+      }
+    }catch(e){lastErr=e}
+  }
+  throw lastErr||new Error('AI load nahi hua');
 }
 async function startCam(){
   const tries=[
@@ -46,15 +64,18 @@ async function startCam(){
 $('start').onclick=async()=>{
   $('start').disabled=true;
   try{
-    if(!landmarker) await loadAI();
+    // Camera FIRST so screen is never black while AI downloads
     say('Camera khul raha hai... Allow dabao');
     await startCam();
+    $('start').textContent='CAMERA ON — AI LOAD HO RAHA HAI';
+    if(!landmarker) await loadAI();
     running=true; $('start').textContent='CAMERA ON HAI';
     say('Chehra camera ke saamne rakho, munh kholo');
     requestAnimationFrame(loop);
   }catch(e){
     $('start').disabled=false; $('start').textContent='PHIR TRY KARO';
-    say('Camera/AI nahi khula: '+(e.name||e.message||e)+' — Chrome mein kholo, camera Allow karo, internet on rakho');
+    const camOn=!!(video.srcObject&&video.videoWidth);
+    say((camOn?'Camera ON hai lekin robot dimagh load nahi hua: ':'Camera/AI nahi khula: ')+(e.name?e.name+' ':'')+(e.message||e)+' — internet check karo, phir PHIR TRY KARO dabao. Chrome mein kholo aur camera Allow rakho.');
   }
 };
 function pt(lm,i,W,H){return{x:lm[i].x*W,y:lm[i].y*H}}
