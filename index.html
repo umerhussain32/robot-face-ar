@@ -16,7 +16,7 @@ small{opacity:.85}
 <div id="wrap">
 <video id="cam" playsinline muted></video>
 <canvas id="cv"></canvas>
-<div id="hud"><div id="status">Robot face ready hai</div><div id="ver">Version 1 · munh kholo, robot ka munh khulega</div></div>
+<div id="hud"><div id="status">Robot face ready hai</div><div id="ver">Version 2 · munh kholo, robot ka munh khulega</div></div>
 <div id="bar">
 <button id="start">CAMERA KHOLO</button>
 <div id="meter"><div id="fill"></div></div>
@@ -86,9 +86,16 @@ function drawRobot(lm,W,H){
   const gap=Math.hypot(mLo.x-mUp.x,mLo.y-mUp.y);
   const open=Math.max(0,Math.min(1,(gap/faceH-0.012)*7));
   $('fill').style.width=Math.round(open*100)+'%';
+  // blink: eye vertical gap vs eye width
+  const blinkOf=(t,b,l,r)=>{const g=Math.hypot(pt(lm,t,W,H).x-pt(lm,b,W,H).x,pt(lm,t,W,H).y-pt(lm,b,W,H).y);const wd=Math.hypot(pt(lm,l,W,H).x-pt(lm,r,W,H).x,pt(lm,l,W,H).y-pt(lm,r,W,H).y);return Math.max(0,Math.min(1,1-(g/wd)/0.30))};
+  const blinkL=blinkOf(159,145,33,133), blinkR=blinkOf(386,374,362,263);
+  // head pose: yaw from nose offset between cheeks, pitch from nose height in face
+  const yaw=Math.max(-1,Math.min(1,((nose.x-cx)/(faceW/2))*1.6));
+  const pitch=Math.max(-1,Math.min(1,(((nose.y-top.y)/faceH)-0.52)*3));
+  window.__pose={blinkL,blinkR,yaw,pitch,open};
   say(open>0.45?'Robot ka munh KHULA hai':open>0.12?'Robot ka munh khul raha hai...':'Munh kholo — robot bhi kholega');
 
-  ctx.save();ctx.translate(cx,cy);ctx.rotate(ang);
+  ctx.save();ctx.translate(cx,cy);ctx.rotate(ang);{const P0=window.__pose||{yaw:0,pitch:0};ctx.transform(1-P0.yaw*0.10,P0.pitch*0.03,-P0.yaw*0.16,1-P0.pitch*0.04,P0.yaw*faceW*0.05,0);}
   const w=faceW*1.18, h=faceH*1.22, jaw=open*h*0.16;
   const metal=ctx.createLinearGradient(-w/2,-h/2,w/2,h/2);
   metal.addColorStop(0,'#d7dee9');metal.addColorStop(.45,'#7d8aa0');metal.addColorStop(.55,'#aeb9cc');metal.addColorStop(1,'#4b576c');
@@ -115,7 +122,9 @@ function drawRobot(lm,W,H){
   ctx.strokeStyle=glow;ctx.lineWidth=w*0.012;rr(-w*0.42,eyeY-h*0.10,w*0.84,h*0.20,w*0.08);ctx.stroke();
   // glowing robot eyes (blink-proof slits widen when mouth opens)
   ctx.fillStyle=glow;ctx.shadowColor=glow;ctx.shadowBlur=22;
-  for(const s of[-1,1]){rr(s*w*0.27-w*0.11,eyeY-h*0.028-open*h*0.012,w*0.22,h*0.056+open*h*0.024,w*0.03);ctx.fill();}
+  const P=window.__pose||{blinkL:0,blinkR:0,yaw:0,pitch:0};
+  for(const s of[-1,1]){const bl=s<0?P.blinkL:P.blinkR;const eh=Math.max(h*0.006,(h*0.056+open*h*0.024)*(1-bl*0.92));
+    rr(s*w*0.27-w*0.11+P.yaw*w*0.035,eyeY-eh/2+P.pitch*h*0.015,w*0.22,eh,w*0.03);ctx.fill();}
   ctx.shadowBlur=0;
   // nose guard
   ctx.fillStyle=metal;ctx.strokeStyle=dark;ctx.lineWidth=w*0.014;
